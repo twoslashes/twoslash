@@ -88,7 +88,7 @@ export function createTwoslasher(createOptions: CreateTwoslashOptions = {}): Two
         return
       return {
         text: quickInfo.displayParts.map(dp => dp.text).join(''),
-        docs: quickInfo.documentation?.map(d => d.text).join('\n') || undefined,
+        docs: quickInfo.documentation?.map(d => d.text).join('') || undefined,
         tags: quickInfo.tags?.map(t => [t.name, t.text?.map(i => i.text).join('')]),
       }
     })
