@@ -214,6 +214,14 @@ export function createTwoslasherAsync(createOptions: CreateTwoslashOptions = {})
     return createTsgoSession(createOptions.tsPackageDirectory || resolveTsPackageDirectory(), root)
   }
 
+  async function getSession() {
+    session ||= createSession().catch((err) => {
+      session = undefined
+      throw err
+    })
+    return session
+  }
+
   async function twoslasher(code: string, extension = 'ts', options: TwoslashExecuteOptions = {}): Promise<TwoslashReturn> {
     const { optionDeclarations } = await import('./option-declarations')
     const run = prepareRun(code, extension, options, createOptions, {
@@ -240,8 +248,7 @@ export function createTwoslasherAsync(createOptions: CreateTwoslashOptions = {})
       compilerOptions: toTsconfigOptions(meta.compilerOptions, optionDeclarations),
       files: files.map(i => i.filepath),
     })
-    session ||= createSession()
-    const project = await (await session).openProject(tsconfigPath, tsconfig, files)
+    const project = await (await getSession()).openProject(tsconfigPath, tsconfig, files)
     try {
       const configErrors = await project.getConfigErrors()
       if (configErrors.length) {
@@ -262,7 +269,9 @@ export function createTwoslasherAsync(createOptions: CreateTwoslashOptions = {})
       addQuickInfoNodes(run, hoverRequests, request => quickInfos.get(request))
 
       const completionRequests = getCompletionRequests(run)
-      const completions = await Promise.all(completionRequests.map(i => project.getCompletions(i.file.filepath, i.offset, i.triggerCharacter)))
+      const completions = await Promise.all(
+        completionRequests.map(i => i.triggerCharacter === '' ? [] : project.getCompletions(i.file.filepath, i.offset, i.triggerCharacter)),
+      )
       addCompletionNodes(run, completionRequests, request => completions[completionRequests.indexOf(request)])
 
       const diagnostics = new Map(await Promise.all(lspFiles.map(async file => [file, await project.getDiagnostics(file.filepath)] as const)))
@@ -283,7 +292,11 @@ export function createTwoslasherAsync(createOptions: CreateTwoslashOptions = {})
     },
     {
       async close() {
-        await (await session)?.close()
+        await queue
+        const current = session
+        session = undefined
+        if (current)
+          await current.then(s => s.close(), () => {})
       },
     },
   )

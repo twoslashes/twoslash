@@ -39,7 +39,6 @@ export const optionDeclarations: CompilerOptionDeclaration[] = [
   { name: 'generateCpuProfile', type: 'string' },
   { name: 'generateTrace', type: 'string' },
   { name: 'help', type: 'boolean' },
-  { name: 'help', type: 'boolean' },
   { name: 'ignoreConfig', type: 'boolean' },
   { name: 'ignoreDeprecations', type: 'string' },
   { name: 'importHelpers', type: 'boolean' },

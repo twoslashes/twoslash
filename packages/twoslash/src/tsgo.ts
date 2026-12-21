@@ -1,4 +1,3 @@
-import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { API, Diagnostic as TsgoDiagnostic } from 'typescript7/unstable/async'
 import type { Completion, Diagnostic, IdentifierSpan, QuickInfo } from './pipeline'
 import type { VirtualFile } from './types'
@@ -49,12 +48,15 @@ interface FileContent {
  * A JSON-RPC connection to `tsc --lsp --stdio`
  */
 function createLspConnection(executable: string, cwd: string) {
-  const child: ChildProcessWithoutNullStreams = spawn(executable, ['--lsp', '--stdio'], { cwd })
+  const child = spawn(executable, ['--lsp', '--stdio'], { cwd, stdio: ['pipe', 'pipe', 'ignore'] })
   const pending = new Map<number, { resolve: (result: unknown) => void, reject: (error: Error) => void }>()
   let lastId = 0
   let buffer = Buffer.alloc(0)
+  let exitError: Error | undefined
 
   function send(message: object) {
+    if (exitError)
+      return
     const body = Buffer.from(JSON.stringify({ jsonrpc: '2.0', ...message }))
     child.stdin.write(`Content-Length: ${body.length}\r\n\r\n`)
     child.stdin.write(body)
@@ -92,15 +94,19 @@ function createLspConnection(executable: string, cwd: string) {
   })
 
   function rejectPending(error: Error) {
+    exitError ||= error
     for (const request of pending.values())
       request.reject(error)
     pending.clear()
   }
+  child.stdin.on('error', rejectPending)
   child.on('error', rejectPending)
   child.on('exit', code => rejectPending(new Error(`TypeScript language server exited with code ${code}`)))
 
   return {
     request<T>(method: string, params: object): Promise<T> {
+      if (exitError)
+        return Promise.reject(exitError)
       const id = ++lastId
       return new Promise<T>((resolve, reject) => {
         // The server's response shape is defined by the LSP spec for each method
@@ -156,7 +162,7 @@ function parseHover(hover: Hover | null): QuickInfo | undefined {
   if (!match)
     return
   // Tags are rendered as `*@name* text` paragraphs after the documentation
-  const [docs, ...tags] = `\n\n${match[2]}`.split(/\n\n(?=\*@)/)
+  const [docs, ...tags] = `\n\n${match[2]}`.split(/\n\n(?=\*@[^*\s]+\*(?: — | |$))/)
   return {
     text: match[1],
     docs: docs.trim() || undefined,
@@ -184,18 +190,25 @@ export async function createTsgoSession(packageDirectory: string, root: string) 
 
   const lsp = createLspConnection(getExePath(), root)
   const toUri = (filepath: string) => pathToFileURL(filepath).href
-  await lsp.request('initialize', {
-    processId: process.pid,
-    rootUri: toUri(root),
-    capabilities: {
-      textDocument: {
-        hover: { contentFormat: ['markdown'] },
-        completion: { completionItem: { tagSupport: { valueSet: [1] } } },
+  let api: API<true>
+  try {
+    await lsp.request('initialize', {
+      processId: process.pid,
+      rootUri: toUri(root),
+      capabilities: {
+        textDocument: {
+          hover: { contentFormat: ['markdown'] },
+          completion: { completionItem: { tagSupport: { valueSet: [1] } } },
+        },
       },
-    },
-  })
-  lsp.notify('initialized', {})
-  const api: API<true> = await API.fromLSPConnection(await lsp.request('custom/initializeAPISession', {}))
+    })
+    lsp.notify('initialized', {})
+    api = await API.fromLSPConnection(await lsp.request('custom/initializeAPISession', {}))
+  }
+  catch (err) {
+    lsp.kill()
+    throw err
+  }
 
   const openDocument = (filepath: string, text: string, version = 1) => lsp.notify('textDocument/didOpen', {
     textDocument: { uri: toUri(filepath), languageId: languageIds[filepath.split('.').pop()!] ?? 'typescript', version, text },
@@ -215,6 +228,11 @@ export async function createTsgoSession(packageDirectory: string, root: string) 
       )
     }
 
+    const closeFiles = () => {
+      for (const { filepath } of files)
+        lsp.notify('textDocument/didClose', { textDocument: { uri: toUri(filepath) } })
+    }
+
     // The tsconfig stays open between runs to keep the project, and its parsed libraries, alive
     if (tsconfigVersion++)
       lsp.notify('textDocument/didChange', { textDocument: { uri: toUri(tsconfigPath), version: tsconfigVersion }, contentChanges: [{ text: tsconfig }] })
@@ -223,14 +241,22 @@ export async function createTsgoSession(packageDirectory: string, root: string) 
     for (const { filepath, content } of files)
       openDocument(filepath, content)
 
-    // The API session is a separate channel, a request makes sure the server has processed the opened files first
-    await lsp.request('textDocument/documentSymbol', { textDocument: { uri: toUri(files.at(-1)?.filepath ?? tsconfigPath) } })
-    // The API client caches source files by snapshot, unaware of files changed through LSP
-    api.clearSourceFileCache()
-    const snapshot = await api.updateSnapshot()
+    let snapshot: Awaited<ReturnType<API<true>['updateSnapshot']>>
+    try {
+      // The API session is a separate channel, a request makes sure the server has processed the opened files first
+      await lsp.request('textDocument/documentSymbol', { textDocument: { uri: toUri(files.at(-1)?.filepath ?? tsconfigPath) } })
+      // The API client caches source files by snapshot, unaware of files changed through LSP
+      api.clearSourceFileCache()
+      snapshot = await api.updateSnapshot()
+    }
+    catch (err) {
+      closeFiles()
+      throw err
+    }
+
     const project = snapshot.getProject(tsconfigPath)!
     const { program } = project
-    const contents = new Map(files.map(i => [i.filepath, i.content]))
+    const converters = new Map(files.map(i => [i.filepath, createPositionConverter(i.content)]))
 
     return {
       async getConfigErrors() {
@@ -248,12 +274,12 @@ export async function createTsgoSession(packageDirectory: string, root: string) 
       },
 
       async getQuickInfo(filepath: string, offset: number) {
-        const position = createPositionConverter(contents.get(filepath)!).indexToPos(offset)
+        const position = converters.get(filepath)!.indexToPos(offset)
         return parseHover(await lsp.request<Hover | null>('textDocument/hover', { textDocument: { uri: toUri(filepath) }, position }))
       },
 
       async getCompletions(filepath: string, offset: number, triggerCharacter?: string): Promise<Completion[]> {
-        const pc = createPositionConverter(contents.get(filepath)!)
+        const pc = converters.get(filepath)!
         const context = triggerCharacter === undefined ? { triggerKind: 1 } : { triggerKind: 2, triggerCharacter }
         const result = await lsp.request<CompletionList | null>('textDocument/completion', { textDocument: { uri: toUri(filepath) }, position: pc.indexToPos(offset), context })
         return (result?.items ?? []).map((item) => {
@@ -278,9 +304,12 @@ export async function createTsgoSession(packageDirectory: string, root: string) 
       },
 
       async close() {
-        await snapshot.dispose()
-        for (const { filepath } of files)
-          lsp.notify('textDocument/didClose', { textDocument: { uri: toUri(filepath) } })
+        try {
+          await snapshot.dispose()
+        }
+        finally {
+          closeFiles()
+        }
       },
     }
   }
@@ -288,8 +317,12 @@ export async function createTsgoSession(packageDirectory: string, root: string) 
   return {
     openProject,
     async close() {
-      await api.close()
-      lsp.kill()
+      try {
+        await api.close()
+      }
+      finally {
+        lsp.kill()
+      }
     },
   }
 }

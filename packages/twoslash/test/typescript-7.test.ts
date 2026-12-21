@@ -35,3 +35,16 @@ it('rejects showEmit', async () => {
 it('rejects files in directories that do not exist', async () => {
   await expect(twoslasher('// @filename: missing/a.ts\nexport const a = 1\n')).rejects.toThrow(`Directory`)
 })
+
+it('handles JSDoc paragraphs starting with *@ without crashing', async () => {
+  const result = await twoslasher('/**\n * Intro\n *\n * *@not-a-tag in italics*\n */\ndeclare const value: number\nvalue\n//^?\n')
+  expect(result.queries[0].docs).toContain('*@not-a-tag in italics*')
+})
+
+it('waits for in-flight calls on close and allows closing twice', async () => {
+  const instance = createTwoslasherAsync(ts7)
+  const pending = instance('const x = 42\n//    ^?\n')
+  await instance.close()
+  await instance.close()
+  expect((await pending).queries[0].text).toBe('const x: 42')
+})

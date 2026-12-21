@@ -22,7 +22,8 @@ function serializeDeclaration({ name, type, element }: CompilerOptionDeclaration
 
 // TypeScript 7 no longer exposes `optionDeclarations`, so a snapshot is kept for parsing flags
 async function generateOptionDeclarations() {
-  const declarations = [...tsOptionDeclarations]
+  const unique = new Map(tsOptionDeclarations.map(i => [i.name, i]))
+  const declarations = [...unique.values()]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map(i => `  ${serializeDeclaration(i)},`)
 
