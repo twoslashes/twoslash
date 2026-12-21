@@ -176,6 +176,16 @@ export function parseFlag(
         }
       case 'list': {
         const elementType = compilerDecl.element!.type
+        if (elementType === 'object') {
+          const parsed = JSON.parse(value)
+          return {
+            type: 'compilerOptions',
+            name: compilerDecl.name,
+            value: Array.isArray(parsed) ? parsed : [parsed],
+            start,
+            end,
+          }
+        }
         const strings = value.split(',') as string[]
         const resolved = typeof elementType === 'string'
           ? strings.map(v => parsePrimitive(v, elementType))
