@@ -41,6 +41,21 @@ function add(a: number, b: number) {
 
 It depends on how the integrations renderer that informations. Typically, the [Shiki integration](https://twoslash.netlify.app/guide/highlight) wraps them with a `.twoslash-highlighted` class, and the styling is up to you.
 
+Because the comment prefix `// ` occupies the first columns of the marker line, `// ^^^` cannot align with the first two characters of the line above. To highlight from the start of a line, pass `positionHighlights` programmatically via `TwoslashExecuteOptions`, or use your syntax highlighter's own highlight transformer.
+
+## Custom Tag Annotations
+
+You can define custom `// @<tag>: <message>` annotations via the `customTags` option. Twoslash extracts matching lines into `tag` nodes and removes them from the output code.
+
+Integrations such as [`@shikijs/twoslash`](https://shiki.style/packages/twoslash) pre-configure `log`, `warn`, `error`, and `annotate` and render them as callouts:
+
+```ts
+// @log: Custom log message
+// @warn: Custom warning message
+// @error: Custom error message
+// @annotate: Custom annotation message
+```
+
 ## Cutting a Code Sample
 
 Every Twoslash code sample needs to be a complete TypeScript program realistically, basically it needs to compile. Quite often to make it compile, there is a bunch of code which isn't relevant to the user. This can be extracted out of the code sample via the following sigils to remove code from the output.

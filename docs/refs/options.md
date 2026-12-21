@@ -12,7 +12,7 @@ TwoSlash comes with a set of default compiler options that [can be found here](h
 
 ## Handbook Options
 
-Check the [type definition](https://github.com/antfu/twoslashes/blob/main/packages/twoslash/src/types/handbook-options.ts) for the full list of options.
+Check the [type definition](https://github.com/twoslashes/twoslash/blob/main/packages/twoslash/src/types/handbook-options.ts) for the full list of options.
 
 ### `errors`
 
@@ -72,3 +72,21 @@ Learn more in the [Showing the Emitted Files](/refs/notations#showing-the-emitte
 ### `showEmittedFile`
 
 Learn more in the [Showing the Emitted Files](/refs/notations#showing-the-emitted-files) section.
+
+## Extra Files
+
+Use the `extraFiles` option in `CreateTwoslashOptions` or `TwoslashExecuteOptions` to inject virtual files into the TypeScript virtual file system (for example, local library types not published to `node_modules`), or to `prepend`/`append` code to existing virtual files.
+
+Include a TypeScript file extension (such as `.ts` or `.d.ts`) in the filename key so TypeScript can resolve imports to it:
+
+```ts
+import { createTwoslasher } from 'twoslash'
+
+const twoslasher = createTwoslasher({
+  extraFiles: {
+    'my-lib.d.ts': 'export declare function greet(name: string): string',
+  },
+})
+
+const result = twoslasher(`import { greet } from './my-lib'\ngreet('world')`)
+```
