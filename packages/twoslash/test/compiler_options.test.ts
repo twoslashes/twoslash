@@ -35,3 +35,15 @@ console.log(helloWorld)
   expect(result.errors).toEqual([])
   expect(result.code!).toContain('require("./file-with-export")')
 })
+
+it('parses JSON object lists in compiler option flags', () => {
+  const result = twoslasher(`// @plugins: [{ "name": "@kitajs/ts-html-plugin", "strict": true }]\nconst a = 1\n`, 'ts')
+  expect(result.meta.compilerOptions.plugins).toEqual([
+    { name: '@kitajs/ts-html-plugin', strict: true },
+  ])
+
+  const single = twoslasher(`// @plugins: { "name": "@kitajs/ts-html-plugin" }\nconst a = 1\n`, 'ts')
+  expect(single.meta.compilerOptions.plugins).toEqual([
+    { name: '@kitajs/ts-html-plugin' },
+  ])
+})
