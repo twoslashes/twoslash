@@ -4,7 +4,7 @@ Run Twoslash on the browsers or web workers, with [Auto-Type-Acquisition](https:
 
 A thin wrapper around `twoslash`, `@typescript/vfs`, `@typescript/ata` to an easy-to-use interface. Huge thanks to the TypeScript team for the heavy-lifting work on the [TypeScript Website](https://github.com/microsoft/TypeScript-Website) project.
 
-[CDN Example](https://twoslash-cdn-examples.netlify.app/) | [Example Source File](https://github.com/antfu/twoslashes/blob/main/packages/twoslash-cdn/examples/index.html)
+[CDN Example](https://twoslash-cdn-examples.netlify.app/) | [Example Source File](https://github.com/twoslashes/twoslash/blob/main/packages/twoslash-cdn/examples/index.html)
 
 ## Usage
 
@@ -89,7 +89,7 @@ const foo = ref(1)
 `
 
 // Load all necessary types from CDN before hand.
-await twoslash.prepreTypes(code)
+await twoslash.prepareTypes(code)
 
 // This can be done synchronously.
 const highlighted = highlighter.codeToHtml(code, {

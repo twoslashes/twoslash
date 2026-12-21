@@ -28,14 +28,14 @@
       This is an example of running
       <a href="https://github.com/twoslashes/twoslash" target="_blank"> Twoslash </a>
       + <a href="https://shiki.style/" target="_blank">Shiki</a> on CDN. This page is
-      <a href="https://github.com/antfu/twoslash-cdn/blob/main/examples/index.html" target="_blank">
+      <a href="https://github.com/twoslashes/twoslash/blob/main/packages/twoslash-cdn/examples/index.html" target="_blank">
         a single static HTML file</a
       >.
     </p>
     <div id="app">Loading...</div>
     <script type="module">
       // TODO: Replace with explicit versions in production
-      import { createTransformerFactory, rendererRich } from 'https://esm.sh/shiki-twoslash@latest/core'
+      import { createTransformerFactory, rendererRich } from 'https://esm.sh/@shikijs/twoslash@latest/core'
       import { codeToHtml } from 'https://esm.sh/shiki@latest'
       import { createStorage } from 'https://esm.sh/unstorage@latest'
       import indexedDbDriver from 'https://esm.sh/unstorage@latest/drivers/indexedb'
