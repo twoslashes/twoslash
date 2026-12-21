@@ -100,3 +100,31 @@ const abc = "123"
     result2.queries,
   )
 })
+
+it('preserves inline JSDoc @link and line breaks between merged docs', () => {
+  const file = `
+class Foo {}
+
+/**
+ * Should be used in the context of a {@link Foo} within your app.
+ */
+declare function repro(): void
+repro
+//^?
+
+/**
+ * First declaration doc.
+ */
+interface Merged { a: number }
+/**
+ * Second declaration doc.
+ */
+interface Merged { b: string }
+type T = Merged
+//       ^?
+  `
+
+  const result = twoslasher(file, 'ts')
+  expect(result.queries[0].docs).toBe('Should be used in the context of a {@link Foo} within your app.')
+  expect(result.queries[1].docs).toBe('First declaration doc.\nSecond declaration doc.')
+})
