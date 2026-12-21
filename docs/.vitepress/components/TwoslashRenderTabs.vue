@@ -30,10 +30,10 @@ const tab = ref(props.preferInput ? 1 : 0)
       </button>
     </div>
     <div class="blocks">
-      <div :class="{ inactive: tab !== 0 }">
+      <div v-if="tab === 0">
         <slot name="rendered" />
       </div>
-      <div :class="{ inactive: tab !== 1 }">
+      <div v-else>
         <slot name="source" />
       </div>
     </div>
@@ -49,10 +49,6 @@ const tab = ref(props.preferInput ? 1 : 0)
   .twoslash-render-tabs {
     margin: 16px 0 32px 0;
   }
-}
-
-.twoslash-render-tabs .blocks .inactive {
-  display: none;
 }
 
 .twoslash-render-tabs .blocks .vp-adaptive-theme {
