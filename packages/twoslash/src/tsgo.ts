@@ -1,13 +1,17 @@
-import type { API, Diagnostic as TsgoDiagnostic } from 'typescript7/unstable/async'
+import type { API, Snapshot, Diagnostic as TsgoDiagnostic } from 'typescript7/async'
 import type { Completion, Diagnostic, IdentifierSpan, QuickInfo } from './pipeline'
 import type { VirtualFile } from './types'
 import { Buffer } from 'node:buffer'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import * as fs from 'node:fs'
 import { createRequire } from 'node:module'
+import * as module from 'node:module'
 import { dirname, join } from 'node:path'
+import * as path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import * as url from 'node:url'
 import { createPositionConverter } from 'twoslash-protocol'
 import { TwoslashError } from './error'
 import { getIdentifierTextSpans } from './utils'
@@ -184,11 +188,12 @@ export async function createTsgoSession(packageDirectory: string, root: string) 
   const importFromPackage = (path: string) => import(pathToFileURL(path).href)
   const [{ default: getExePath }, { API }, { SyntaxKind }] = await Promise.all([
     importFromPackage(join(packageDirectory, 'lib/getExePath.js')),
-    importFromPackage(packageRequire.resolve('typescript/unstable/async')),
-    importFromPackage(packageRequire.resolve('typescript/unstable/ast')),
+    importFromPackage(packageRequire.resolve('typescript/async')),
+    importFromPackage(packageRequire.resolve('typescript/ast')),
   ])
 
-  const lsp = createLspConnection(getExePath(), root)
+  const exePath = getExePath({ fs, module, path, url })
+  const lsp = createLspConnection(exePath, root)
   const toUri = (filepath: string) => pathToFileURL(filepath).href
   let api: API<true>
   try {
@@ -241,20 +246,20 @@ export async function createTsgoSession(packageDirectory: string, root: string) 
     for (const { filepath, content } of files)
       openDocument(filepath, content)
 
-    let snapshot: Awaited<ReturnType<API<true>['updateSnapshot']>>
+    let snapshot: Snapshot
     try {
       // The API session is a separate channel, a request makes sure the server has processed the opened files first
       await lsp.request('textDocument/documentSymbol', { textDocument: { uri: toUri(files.at(-1)?.filepath ?? tsconfigPath) } })
       // The API client caches source files by snapshot, unaware of files changed through LSP
       api.clearSourceFileCache()
-      snapshot = await api.updateSnapshot()
+      snapshot = await api.getCurrentLanguageServerSnapshot({})
     }
     catch (err) {
       closeFiles()
       throw err
     }
 
-    const project = snapshot.getProject(tsconfigPath)!
+    const project = snapshot.getConfiguredProject(tsconfigPath)!
     const { program } = project
     const converters = new Map(files.map(i => [i.filepath, createPositionConverter(i.content)]))
 
